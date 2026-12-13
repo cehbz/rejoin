@@ -21,3 +21,4 @@ It doesn't bring back a tab closed by hand, show a host's last screen while offl
 - Tests: `go test ./...`; pending model-level tests: `RUN_PENDING=1 go test ./...`
 - Domain model: [DESIGN.md](DESIGN.md)
 - Install and config: [docs/install.md](docs/install.md)
+- License: MIT ([LICENSE](LICENSE))
