@@ -177,29 +177,41 @@ func write(s string) {
 	}
 }
 
-// Render is a view's text, lines ending \r\n; "" when msh owns the terminal.
+// Render is a view's text, lines ending \r\n, after the escape that sets the
+// tab's title to the connection's status; "" when msh owns the terminal.
 func Render(name string, v rejoin.View) string {
 	var b strings.Builder
 	switch v.State {
 	case rejoin.Refused:
+		setTitle(&b, name, "open in another tab")
 		fmt.Fprintf(&b, "\r\nrejoin: %s\r\n", v.Error)
 	case rejoin.Waiting:
 		switch {
 		case len(v.Unmet) > 0:
+			setTitle(&b, name, "waiting")
 			fmt.Fprintf(&b, "\r\nrejoin %s: waiting for\r\n", name)
 			for _, u := range v.Unmet {
 				fmt.Fprintf(&b, "  %s: %s\r\n", u.Cause, u.Fix)
 			}
 			b.WriteString("press a key to retry\r\n")
 		case v.Exited:
+			setTitle(&b, name, fmt.Sprintf("msh exited %d", v.Exit))
 			fmt.Fprintf(&b, "\r\nrejoin %s: msh exited %d; press a key to reconnect\r\n", name, v.Exit)
 		default:
+			setTitle(&b, name, "waiting")
 			fmt.Fprintf(&b, "\r\nrejoin %s: press a key to connect\r\n", name)
 		}
 	case rejoin.Connecting:
 		if v.AwaitingTurn {
+			setTitle(&b, name, "another tab is logging in")
 			fmt.Fprintf(&b, "\r\nrejoin %s: another tab is logging in\r\n", name)
 		}
 	}
 	return b.String()
+}
+
+// setTitle writes the OSC 2 escape that sets the tab's title to
+// "<name>: <status>".
+func setTitle(b *strings.Builder, name, status string) {
+	fmt.Fprintf(b, "\x1b]2;%s: %s\a", name, status)
 }
