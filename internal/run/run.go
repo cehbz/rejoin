@@ -94,39 +94,46 @@ func ExitStatus(err error) int {
 	return 127
 }
 
-// WatchLogin follows the process tree under root and returns true once a
-// mosh-client runs in it (ssh's part is done), false when root exits first.
-// mosh's script execs mosh-client after ssh returns, so an exec or fork event
-// anywhere in the tree triggers a rescan of the whole tree. A process is
-// watched before the rescan that follows, so an exec between a scan and its
-// watch is seen by that rescan.
+// WatchLogin follows the process tree under root and returns true once an ssh
+// in it exits (the login has finished, successfully or not), false when root
+// exits without one having exited. Only ssh counts: mosh's script runs a
+// short-lived `mosh-client -c` to count colors before it forks ssh, and its
+// ProxyCommand child isn't ssh. ssh is identified by its command name, which
+// changes on exec, so an exec or fork event anywhere in the tree triggers a
+// rescan of the whole tree; a process counts as ssh by its name at the last
+// scan that found it. A process is watched before the rescan that follows, so
+// an exec between a scan and its watch is seen by that rescan. An ssh that
+// execs and exits between two scans is missed, and root's exit returns false.
 func WatchLogin(root int) (bool, error) {
 	w, err := kq.New()
 	if err != nil {
 		return false, err
 	}
 	defer w.Close()
-	watched := map[int]bool{}
+	const fflags = unix.NOTE_EXIT | unix.NOTE_FORK | unix.NOTE_EXEC
+	switch err := w.Proc(root, fflags); {
+	case err == unix.ESRCH:
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	watched := map[int]bool{root: true}
+	named := map[int]string{}
 	for {
 		tree, err := descendants(root)
 		if err != nil {
 			return false, err
 		}
-		if _, ok := tree[root]; !ok {
-			return false, nil
-		}
 		added := false
 		for pid, comm := range tree {
-			if comm == "mosh-client" {
-				return true, nil
-			}
+			named[pid] = comm
 			if watched[pid] {
 				continue
 			}
-			err := w.Proc(pid, unix.NOTE_EXIT|unix.NOTE_FORK|unix.NOTE_EXEC)
+			err := w.Proc(pid, fflags)
 			switch {
-			case err == unix.ESRCH && pid == root:
-				return false, nil
+			case err == unix.ESRCH && comm == "ssh":
+				return true, nil
 			case err == unix.ESRCH:
 				// exited since the scan; its parent's next event rescans
 			case err != nil:
@@ -143,10 +150,20 @@ func WatchLogin(root int) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		rootExited := false
 		for _, ev := range evs {
-			if int(ev.Ident) == root && ev.Fflags&unix.NOTE_EXIT != 0 {
-				return false, nil
+			if ev.Fflags&unix.NOTE_EXIT == 0 {
+				continue
 			}
+			switch pid := int(ev.Ident); {
+			case named[pid] == "ssh":
+				return true, nil
+			case pid == root:
+				rootExited = true
+			}
+		}
+		if rootExited {
+			return false, nil
 		}
 	}
 }
