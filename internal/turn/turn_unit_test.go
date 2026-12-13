@@ -57,7 +57,7 @@ func expectGranted(t *testing.T, granted chan struct{}) {
 
 func TestALoneRequestIsGrantedAtOnce(t *testing.T) {
 	q, l, _, granted := newTestQueue(t)
-	l.do(q.Request)
+	l.do(func() { q.Request() })
 	expectGranted(t, granted)
 }
 
@@ -67,7 +67,7 @@ func TestARequestWaitsForALiveTicketWithALowerSeq(t *testing.T) {
 	if err := os.WriteFile(other, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l.do(q.Request)
+	l.do(func() { q.Request() })
 	select {
 	case <-granted:
 		t.Fatal("granted while an older live ticket exists, want waiting")
@@ -89,7 +89,7 @@ func TestADeadProcessTicketIsSkippedAndRemoved(t *testing.T) {
 	if err := os.WriteFile(dead, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l.do(q.Request)
+	l.do(func() { q.Request() })
 	expectGranted(t, granted)
 	if _, err := os.Stat(dead); !os.IsNotExist(err) {
 		t.Errorf("dead ticket stat error %v, want not exist", err)
@@ -98,7 +98,7 @@ func TestADeadProcessTicketIsSkippedAndRemoved(t *testing.T) {
 
 func TestReleaseRemovesTheTicket(t *testing.T) {
 	q, l, dir, granted := newTestQueue(t)
-	l.do(q.Request)
+	l.do(func() { q.Request() })
 	expectGranted(t, granted)
 	l.do(q.Release)
 	entries, err := os.ReadDir(dir)
@@ -210,7 +210,7 @@ func TestTheTurnPassesWhenTheHoldingProcessDies(t *testing.T) {
 	if err := os.WriteFile(held, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l.do(q.Request)
+	l.do(func() { q.Request() })
 	select {
 	case <-granted:
 		t.Fatal("granted while a live process holds the turn, want waiting")

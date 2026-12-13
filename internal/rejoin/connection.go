@@ -37,8 +37,9 @@ type View struct {
 
 // Turn is the login queue, shared by every connection.
 type Turn interface {
-	// Request takes a ticket; TurnGranted follows when it holds the turn.
-	Request()
+	// Request takes a ticket and reports whether it holds the turn at once;
+	// when it doesn't, TurnGranted follows once it does.
+	Request() bool
 	// Release gives the ticket back, held or still waiting.
 	Release()
 }

@@ -44,8 +44,8 @@ func NewQueue(dir string, post func(func()), granted func()) (*Queue, error) {
 	return q, nil
 }
 
-// Request takes a ticket.
-func (q *Queue) Request() {
+// Request takes a ticket and reports whether it holds the turn at once.
+func (q *Queue) Request() bool {
 	q.Release()
 	q.ticket = rejoin.Ticket{Seq: uint64(time.Now().UnixNano()), PID: os.Getpid()}
 	q.name = fmt.Sprintf("%020d-%d", q.ticket.Seq, q.ticket.PID)
@@ -56,6 +56,7 @@ func (q *Queue) Request() {
 	}
 	f.Close()
 	q.check()
+	return false
 }
 
 // Release gives the ticket back, held or still waiting.

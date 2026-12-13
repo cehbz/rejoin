@@ -55,7 +55,7 @@ func TestAnExitedUnreapedProcessTicketIsSkippedAndRemoved(t *testing.T) {
 	if err := os.WriteFile(held, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l.do(q.Request)
+	l.do(func() { q.Request() })
 	expectGranted(t, granted)
 	if _, err := os.Stat(held); !os.IsNotExist(err) {
 		t.Errorf("exited holder's ticket stat error %v, want not exist", err)

@@ -22,10 +22,15 @@ func unmetNeed(name string) *fakeNeed {
 	return n
 }
 
-type fakeTurn struct{ requests, releases int }
+// fakeTurn is the login queue; free says whether a request finds the turn
+// free, else another tab holds it until the test grants it.
+type fakeTurn struct {
+	requests, releases int
+	free               bool
+}
 
-func (f *fakeTurn) Request() { f.requests++ }
-func (f *fakeTurn) Release() { f.releases++ }
+func (f *fakeTurn) Request() bool { f.requests++; return f.free }
+func (f *fakeTurn) Release()      { f.releases++ }
 
 type fakeRunner struct{ runs []string }
 
@@ -342,5 +347,22 @@ func TestConnectedConnectionIgnoresNeedsAndItsHostBeingHeardFrom(t *testing.T) {
 	r.c.WGLine(heardLine)
 	if v := r.c.View(); v.State != Connected || r.turn.requests != 1 {
 		t.Errorf("connected: state %v, %d turn requests; want Connected, 1", v.State, r.turn.requests)
+	}
+}
+
+func TestConnectionWhoseTurnIsFreeLogsInWithoutShowingAnotherTabLoggingIn(t *testing.T) {
+	pending(t)
+	r := newRig("", metNeed("agent"))
+	r.turn.free = true
+	r.c.Start(true)
+	if want := []string{"alpha 0"}; !reflect.DeepEqual(r.runner.runs, want) {
+		t.Fatalf("turn free at the request: runs %v, want %v without waiting for a grant", r.runner.runs, want)
+	}
+	if v := r.c.View(); v.State != Connecting || v.AwaitingTurn {
+		t.Errorf("turn free at the request: %+v, want Connecting, not awaiting the turn", v)
+	}
+	r.c.LoginFinished()
+	if got := r.c.View().State; got != Connected {
+		t.Errorf("login finished: state %v, want Connected", got)
 	}
 }
