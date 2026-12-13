@@ -9,7 +9,6 @@ func networkWith(routes ...Route) NeedState {
 }
 
 func TestNetworkIsMetWithADefaultRouteOnAnInterfaceThatIsNotATunnel(t *testing.T) {
-	pending(t)
 	// A VPN's tunnel holds the unscoped default and en0's is scoped: both are
 	// reported as default routes.
 	got := networkWith(Route{Interface: "utun5", Tunnel: true}, Route{Interface: "en0"})
@@ -19,7 +18,6 @@ func TestNetworkIsMetWithADefaultRouteOnAnInterfaceThatIsNotATunnel(t *testing.T
 }
 
 func TestNetworkIsUnmetWithOnlyTunnelDefaultRoutesOrNone(t *testing.T) {
-	pending(t)
 	want := NeedState{Met: false, Cause: "no network", Fix: "connect to a network"}
 	if got := networkWith(Route{Interface: "utun5", Tunnel: true}); got != want {
 		t.Errorf("only a tunnel's default route: %+v, want %+v", got, want)

@@ -20,7 +20,6 @@ func tunnelAfter(iface string, up bool, lines ...string) NeedState {
 }
 
 func TestTunnelIsDownWhenNoUpInterfaceHoldsItsAddress(t *testing.T) {
-	pending(t)
 	want := NeedState{Met: false, Cause: "wg0 tunnel down", Fix: "sudo wg-quick up wg0"}
 	if got := tunnelAfter("", false, wgInstance, wgV4Started); got != want {
 		t.Errorf("no interface holds the address: %+v, want %+v", got, want)
@@ -31,7 +30,6 @@ func TestTunnelIsDownWhenNoUpInterfaceHoldsItsAddress(t *testing.T) {
 }
 
 func TestTunnelReceiveLoopStoppedGivesTheRebindCommandForItsInterface(t *testing.T) {
-	pending(t)
 	got := tunnelAfter("utun3", true, wgInstance, wgV4Started, wgV4Stopped)
 	want := NeedState{Met: false, Cause: "wg0 receive loop stopped", Fix: "sudo wg set utun3 listen-port 0"}
 	if got != want {
@@ -43,7 +41,6 @@ func TestTunnelReceiveLoopStoppedGivesTheRebindCommandForItsInterface(t *testing
 }
 
 func TestTunnelIgnoresAnEarlierInstancesReceiveLoopLines(t *testing.T) {
-	pending(t)
 	got := tunnelAfter("utun3", true, wgInstance, wgV4Started, wgV4Stopped, wgInstance, wgV4Started)
 	if !got.Met {
 		t.Errorf("stopped in an earlier instance, started in the current: %+v, want met", got)
@@ -55,7 +52,6 @@ func TestTunnelIgnoresAnEarlierInstancesReceiveLoopLines(t *testing.T) {
 }
 
 func TestTunnelCountsANewInstanceWithNoReceiveLoopLineAsRunning(t *testing.T) {
-	pending(t)
 	if got := tunnelAfter("utun3", true, wgInstance, wgV4Stopped, wgInstance); !got.Met {
 		t.Errorf("current instance with no receive-loop line yet: %+v, want met", got)
 	}
