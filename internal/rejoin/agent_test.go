@@ -20,7 +20,6 @@ func agentAfter(socket bool, lines ...string) *Agent {
 }
 
 func TestAgentIsUnmetWhileItsSocketRefuses(t *testing.T) {
-	pending(t)
 	got := agentAfter(false, opStart, opUnlocked).State()
 	want := NeedState{Met: false, Cause: "1Password SSH agent not running", Fix: "open 1Password"}
 	if got != want {
@@ -29,7 +28,6 @@ func TestAgentIsUnmetWhileItsSocketRefuses(t *testing.T) {
 }
 
 func TestAgentIsUnmetWhileOnePasswordIsLocked(t *testing.T) {
-	pending(t)
 	got := agentAfter(true, opStart, opUnlocked, opLocked).State()
 	want := NeedState{Met: false, Cause: "1Password locked", Fix: "unlock 1Password"}
 	if got != want {
@@ -38,7 +36,6 @@ func TestAgentIsUnmetWhileOnePasswordIsLocked(t *testing.T) {
 }
 
 func TestAgentIsLockedAfterAStartWithNoLockLine(t *testing.T) {
-	pending(t)
 	got := agentAfter(true, opUnlocked, opStart, opAgentUp, opOther).State()
 	if got.Met || got.Cause != "1Password locked" {
 		t.Errorf("unlocked before a start, no lock line since: %+v, want locked", got)
@@ -46,7 +43,6 @@ func TestAgentIsLockedAfterAStartWithNoLockLine(t *testing.T) {
 }
 
 func TestAgentLockStateCarriesIntoARotatedLog(t *testing.T) {
-	pending(t)
 	// The old file ends locked; the file that replaced it by size has no start
 	// and no lock line.
 	got := agentAfter(true, opStart, opUnlocked, opLocked, opOther, opOther).State()
@@ -60,7 +56,6 @@ func TestAgentLockStateCarriesIntoARotatedLog(t *testing.T) {
 }
 
 func TestAgentCountsAMissingLogAsUnlocked(t *testing.T) {
-	pending(t)
 	a := NewAgent()
 	a.Socket(true)
 	a.LogMissing()
@@ -70,7 +65,6 @@ func TestAgentCountsAMissingLogAsUnlocked(t *testing.T) {
 }
 
 func TestAgentIsMetWhenItsSocketAcceptsAndOnePasswordIsUnlocked(t *testing.T) {
-	pending(t)
 	got := agentAfter(true, opStart, opAgentUp, opUnlocked, opOther).State()
 	if got != (NeedState{Met: true}) {
 		t.Errorf("socket accepting, unlocked: %+v, want met", got)
