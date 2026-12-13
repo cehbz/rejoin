@@ -31,7 +31,11 @@ type Terminal struct {
 // Open saves the terminal's mode and starts the key reader, disabled; key is
 // called through post for each keypress while enabled.
 func Open(post func(func()), key func()) (*Terminal, error) {
-	fd := int(os.Stdin.Fd())
+	return open(int(os.Stdin.Fd()), post, key)
+}
+
+// open is Open on the terminal fd.
+func open(fd int, post func(func()), key func()) (*Terminal, error) {
 	st, err := term.GetState(fd)
 	if err != nil {
 		return nil, err
@@ -60,12 +64,20 @@ func wakePipe() (r, w int, err error) {
 	return p[0], p[1], nil
 }
 
-// Own puts the terminal in raw mode and reads keys: rejoin owns it.
+// Own puts the terminal in raw mode and reads keys: rejoin owns it. Input
+// already pending, typed while msh ran and left unread by it, is discarded
+// first, so it doesn't start a reconnect.
 func (t *Terminal) Own() error {
 	if _, err := term.MakeRaw(t.fd); err != nil {
 		return err
 	}
 	if !t.keysOn {
+		// tcflush(fd, TCIFLUSH): TIOCFLUSH with FREAD (sys/fcntl.h), which
+		// x/sys/unix doesn't define.
+		const fread = 0x1
+		if err := unix.IoctlSetPointerInt(t.fd, unix.TIOCFLUSH, fread); err != nil {
+			return fmt.Errorf("discarding typed-ahead input: %w", err)
+		}
 		t.keysOn = true
 		t.enable <- struct{}{}
 	}
