@@ -16,8 +16,9 @@ import (
 
 // Follow calls line for each complete line appended to path after offset,
 // and keeps following the path when its file is renamed, deleted or
-// replaced, reading a replacement from its start. It blocks and returns only
-// on an error.
+// replaced, reading a replacement from its start. A file truncated in place is
+// read again from its start once a write finds it shorter than the read
+// position. It blocks and returns only on an error.
 func Follow(path string, offset int64, line func(string)) error {
 	w, err := kq.New()
 	if err != nil {
@@ -59,6 +60,24 @@ func Follow(path string, offset int64, line func(string)) error {
 		f = nf
 		return nil
 	}
+	// rewindIfTruncated reads a file truncated in place again from its start,
+	// dropping the partial line read before the truncation.
+	rewindIfTruncated := func() error {
+		pos, err := f.Seek(0, io.SeekCurrent)
+		if err != nil {
+			return err
+		}
+		st, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if st.Size() >= pos {
+			return nil
+		}
+		partial = partial[:0]
+		_, err = f.Seek(0, io.SeekStart)
+		return err
+	}
 	drain := func() error {
 		chunk := make([]byte, 64*1024)
 		for {
@@ -99,6 +118,9 @@ func Follow(path string, offset int64, line func(string)) error {
 			}
 		}
 		if f != nil {
+			if err := rewindIfTruncated(); err != nil {
+				return err
+			}
 			if err := drain(); err != nil {
 				return err
 			}

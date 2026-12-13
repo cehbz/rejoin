@@ -129,3 +129,16 @@ func TestReadFromLastLeavesATrailingPartialLineForFollow(t *testing.T) {
 	appendTo(t, path, "ial\n")
 	expect(t, lines, "partial")
 }
+
+func TestFollowRereadsAFileTruncatedInPlaceFromItsStart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log")
+	appendTo(t, path, "")
+	lines := startFollow(t, path, 0)
+	appendTo(t, path, "a long line before truncation\npart")
+	expect(t, lines, "a long line before truncation")
+	if err := os.Truncate(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	appendTo(t, path, "short\n")
+	expect(t, lines, "short")
+}
