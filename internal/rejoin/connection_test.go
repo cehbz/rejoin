@@ -77,7 +77,6 @@ func (r rig) runToEnd(t *testing.T, status int) {
 }
 
 func TestConnectionNamesTheDefaultSessionZero(t *testing.T) {
-	pending(t)
 	if got := newRig("").c.Name(); got != "alpha 0" {
 		t.Errorf("msh alpha: Name() = %q, want %q", got, "alpha 0")
 	}
@@ -87,7 +86,6 @@ func TestConnectionNamesTheDefaultSessionZero(t *testing.T) {
 }
 
 func TestConnectionWithItsNeedsMetAtStartTakesTheTurnThenRunsMsh(t *testing.T) {
-	pending(t)
 	r := newRig("", metNeed("agent"), metNeed("network"))
 	r.c.Start(true)
 	if r.turn.requests != 1 || len(r.runner.runs) != 0 {
@@ -103,7 +101,6 @@ func TestConnectionWithItsNeedsMetAtStartTakesTheTurnThenRunsMsh(t *testing.T) {
 }
 
 func TestConnectionWaitsAndShowsEachUnmetNeedWithItsCauseAndFix(t *testing.T) {
-	pending(t)
 	r := newRig("", unmetNeed("agent"), metNeed("network"), unmetNeed("wg0"))
 	r.c.Start(true)
 	got := r.c.View()
@@ -120,7 +117,6 @@ func TestConnectionWaitsAndShowsEachUnmetNeedWithItsCauseAndFix(t *testing.T) {
 }
 
 func TestConnectionConnectsWhenItsNeedsBecomeAllMet(t *testing.T) {
-	pending(t)
 	agent, wg := unmetNeed("agent"), unmetNeed("wg0")
 	r := newRig("", agent, wg)
 	r.c.Start(true)
@@ -137,7 +133,6 @@ func TestConnectionConnectsWhenItsNeedsBecomeAllMet(t *testing.T) {
 }
 
 func TestConnectionKeypressRechecksEveryNeedAndConnectsIfAllAreMet(t *testing.T) {
-	pending(t)
 	agent := unmetNeed("agent")
 	r := newRig("", agent)
 	r.c.Start(true)
@@ -156,7 +151,6 @@ func TestConnectionKeypressRechecksEveryNeedAndConnectsIfAllAreMet(t *testing.T)
 }
 
 func TestConnectionShowsAnotherTabLoggingInUntilItsTurnIsGranted(t *testing.T) {
-	pending(t)
 	r := newRig("", metNeed("agent"))
 	r.c.Start(true)
 	if v := r.c.View(); !v.AwaitingTurn || v.State != Connecting {
@@ -172,7 +166,6 @@ func TestConnectionShowsAnotherTabLoggingInUntilItsTurnIsGranted(t *testing.T) {
 }
 
 func TestConnectionAwaitingTheTurnWithdrawsWhenANeedGoesUnmet(t *testing.T) {
-	pending(t)
 	agent := metNeed("agent")
 	r := newRig("", agent)
 	r.c.Start(true)
@@ -189,7 +182,6 @@ func TestConnectionAwaitingTheTurnWithdrawsWhenANeedGoesUnmet(t *testing.T) {
 }
 
 func TestConnectionKeypressWhileConnectingDoesNotTakeASecondTicket(t *testing.T) {
-	pending(t)
 	r := newRig("", metNeed("agent"))
 	r.c.Start(true)
 	r.c.Key()
@@ -221,7 +213,6 @@ func TestTurnPassesFirstComeFirstServedSkippingDeadHolders(t *testing.T) {
 }
 
 func TestConnectionReleasesTheTurnWhenTheLoginFinishesOrMshEnds(t *testing.T) {
-	pending(t)
 	r := newRig("", metNeed("agent"))
 	r.c.Start(true)
 	r.c.TurnGranted()
@@ -244,7 +235,6 @@ func TestConnectionReleasesTheTurnWhenTheLoginFinishesOrMshEnds(t *testing.T) {
 }
 
 func TestConnectionReturnsToWaitingShowingTheExitStatusHoweverMshEnded(t *testing.T) {
-	pending(t)
 	for _, status := range []int{0, 255} {
 		r := newRig("", metNeed("agent"))
 		r.c.Start(true)
@@ -260,7 +250,6 @@ func TestConnectionReturnsToWaitingShowingTheExitStatusHoweverMshEnded(t *testin
 }
 
 func TestConnectionConnectsOnceWhenItsHostIsNextHeardFrom(t *testing.T) {
-	pending(t)
 	r := newRig("", metNeed("agent"))
 	r.c.Start(true)
 	r.runToEnd(t, 0)
@@ -289,7 +278,6 @@ func TestConnectionConnectsOnceWhenItsHostIsNextHeardFrom(t *testing.T) {
 }
 
 func TestConnectionHeardFromWithANeedUnmetWaitsForTheNeed(t *testing.T) {
-	pending(t)
 	agent := metNeed("agent")
 	r := newRig("", agent)
 	r.c.Start(true)
@@ -308,7 +296,6 @@ func TestConnectionHeardFromWithANeedUnmetWaitsForTheNeed(t *testing.T) {
 }
 
 func TestConnectionIgnoresEventsThatLeaveItsNeedsUnchanged(t *testing.T) {
-	pending(t)
 	agent := metNeed("agent")
 	r := newRig("", agent)
 	r.c.Start(true)
@@ -328,7 +315,6 @@ func TestConnectionIgnoresEventsThatLeaveItsNeedsUnchanged(t *testing.T) {
 }
 
 func TestSecondTabOnTheSameSessionShowsAnErrorAndNeverConnects(t *testing.T) {
-	pending(t)
 	r := newRig("", metNeed("agent"))
 	r.c.Start(false)
 	want := View{State: Refused, Error: "alpha 0 is already open in another tab"}
@@ -344,7 +330,6 @@ func TestSecondTabOnTheSameSessionShowsAnErrorAndNeverConnects(t *testing.T) {
 }
 
 func TestConnectedConnectionIgnoresNeedsAndItsHostBeingHeardFrom(t *testing.T) {
-	pending(t)
 	agent := metNeed("agent")
 	r := newRig("", agent)
 	r.c.Start(true)

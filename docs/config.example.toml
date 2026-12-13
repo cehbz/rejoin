@@ -1,0 +1,6 @@
+# ~/.config/rejoin/config.toml. Not in git: it holds host names and keys.
+tunnel_address = "10.0.0.1"        # the Mac's address on wg0
+
+[hosts.example]
+peer = "<the host's WireGuard public key, base64, 44 characters>"
+needs = ["agent", "network", "wg0"]

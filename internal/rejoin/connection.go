@@ -63,38 +63,154 @@ type Ports struct {
 
 // Connection is the user's standing connection to one tmux session on a host,
 // shown in its tab.
-type Connection struct{}
+type Connection struct {
+	host    Host
+	session string
+	needs   []Need
+	p       Ports
+
+	state    State
+	allMet   bool
+	awaiting bool // holds a ticket, turn not yet granted
+	running  bool // msh is running
+	inLogin  bool // msh running and its login not yet finished: holds the turn
+	exited   bool
+	exit     int
+	retry    bool // one connection on the host's next being heard from
+	byHeard  bool // the current run was started by the host being heard from
+}
 
 // NewConnection returns the connection to session on host ("" is session 0),
 // with the host's needs in declared order.
 func NewConnection(host Host, session string, needs []Need, ports Ports) *Connection {
-	return &Connection{}
+	if session == "" {
+		session = "0"
+	}
+	return &Connection{host: host, session: session, needs: needs, p: ports}
 }
 
 // Name is the connection's identity, host and session: "alpha 0".
-func (c *Connection) Name() string { return "" }
+func (c *Connection) Name() string { return c.host.Name + " " + c.session }
 
 // Start begins the connection once its tab has tried to claim it; claimed is
 // false when another tab already holds it.
-func (c *Connection) Start(claimed bool) {}
+func (c *Connection) Start(claimed bool) {
+	if !claimed {
+		c.state = Refused
+		return
+	}
+	c.allMet = c.met()
+	if c.allMet {
+		c.connect(false)
+	}
+}
 
 // NeedsChanged reports that a need's sources changed and its state may have.
-func (c *Connection) NeedsChanged() {}
+func (c *Connection) NeedsChanged() {
+	was := c.allMet
+	c.allMet = c.met()
+	switch {
+	case c.state == Waiting && !was && c.allMet:
+		c.connect(false)
+	case c.state == Connecting && c.awaiting && !c.allMet:
+		c.awaiting = false
+		c.p.Turn.Release()
+		c.state = Waiting
+	}
+}
 
 // Key reports a keypress in the tab while rejoin owns the terminal.
-func (c *Connection) Key() {}
+func (c *Connection) Key() {
+	if c.state != Waiting {
+		return
+	}
+	c.p.Sources.Refresh()
+	c.allMet = c.met()
+	if c.allMet {
+		c.connect(false)
+	}
+}
 
 // WGLine takes one new line of the wireguard-go log.
-func (c *Connection) WGLine(line string) {}
+func (c *Connection) WGLine(line string) {
+	if c.state != Waiting || !c.retry || !c.allMet || !c.host.HeardFrom(line) {
+		return
+	}
+	c.retry = false
+	c.connect(true)
+}
 
-// TurnGranted reports that this connection now holds the login turn.
-func (c *Connection) TurnGranted() {}
+// TurnGranted reports that this connection now holds the login turn. It
+// panics unless the connection is awaiting the turn.
+func (c *Connection) TurnGranted() {
+	if c.state != Connecting || !c.awaiting {
+		panic("rejoin: " + c.Name() + ": login turn granted while not awaiting it")
+	}
+	c.awaiting = false
+	c.running, c.inLogin = true, true
+	c.p.Runner.Run(c.host.Name, c.session)
+}
 
-// LoginFinished reports that msh's ssh login has finished.
-func (c *Connection) LoginFinished() {}
+// LoginFinished reports that msh's ssh login has finished. It panics unless
+// a login is in progress.
+func (c *Connection) LoginFinished() {
+	if !c.inLogin {
+		panic("rejoin: " + c.Name() + ": login finished while not logging in")
+	}
+	c.inLogin = false
+	c.p.Turn.Release()
+	c.state = Connected
+}
 
-// Ended reports that msh ended with status.
-func (c *Connection) Ended(status int) {}
+// Ended reports that msh ended with status. It panics unless msh is running.
+func (c *Connection) Ended(status int) {
+	if !c.running {
+		panic("rejoin: " + c.Name() + ": msh ended while not running")
+	}
+	if c.inLogin {
+		c.inLogin = false
+		c.p.Turn.Release()
+	}
+	c.running = false
+	c.state = Waiting
+	c.exited, c.exit = true, status
+	c.retry = !c.byHeard
+	c.allMet = c.met()
+}
 
 // View is what the tab shows now.
-func (c *Connection) View() View { return View{} }
+func (c *Connection) View() View {
+	v := View{State: c.state}
+	switch c.state {
+	case Refused:
+		v.Error = c.Name() + " is already open in another tab"
+	case Waiting:
+		for _, n := range c.needs {
+			if s := n.State(); !s.Met {
+				v.Unmet = append(v.Unmet, Unmet{Cause: s.Cause, Fix: s.Fix})
+			}
+		}
+		if len(v.Unmet) == 0 && c.exited {
+			v.Exited, v.Exit = true, c.exit
+		}
+	case Connecting:
+		v.AwaitingTurn = c.awaiting
+	}
+	return v
+}
+
+func (c *Connection) connect(byHeard bool) {
+	c.state = Connecting
+	c.awaiting = true
+	c.byHeard = byHeard
+	c.p.Turn.Request()
+}
+
+func (c *Connection) met() bool {
+	for _, n := range c.needs {
+		if !n.State().Met {
+			return false
+		}
+	}
+	return true
+}
