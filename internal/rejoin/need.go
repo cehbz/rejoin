@@ -13,6 +13,5 @@ type NeedState struct {
 // Need is something a host must have before a connection to it can log in.
 // Its state is worked out from facts its sources report.
 type Need interface {
-	Name() string
 	State() NeedState
 }

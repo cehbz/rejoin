@@ -10,7 +10,6 @@ type fakeNeed struct {
 	state NeedState
 }
 
-func (n *fakeNeed) Name() string     { return n.name }
 func (n *fakeNeed) State() NeedState { return n.state }
 
 func (n *fakeNeed) meet()   { n.state = NeedState{Met: true} }
@@ -109,8 +108,8 @@ func TestConnectionWaitsAndShowsEachUnmetNeedWithItsCauseAndFix(t *testing.T) {
 	r.c.Start(true)
 	got := r.c.View()
 	want := View{State: Waiting, Unmet: []Unmet{
-		{Need: "agent", Cause: "agent cause", Fix: "agent fix"},
-		{Need: "wg0", Cause: "wg0 cause", Fix: "wg0 fix"},
+		{Cause: "agent cause", Fix: "agent fix"},
+		{Cause: "wg0 cause", Fix: "wg0 fix"},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("view %+v, want %+v", got, want)

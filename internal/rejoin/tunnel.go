@@ -8,9 +8,6 @@ type Tunnel struct{}
 // NewTunnel returns the tunnel need for the tunnel's local address.
 func NewTunnel(address string) *Tunnel { return &Tunnel{} }
 
-// Name names the need in a tab.
-func (t *Tunnel) Name() string { return "" }
-
 // Address records which interface holds the tunnel's address, "" for none,
 // and whether it is up.
 func (t *Tunnel) Address(iface string, up bool) {}

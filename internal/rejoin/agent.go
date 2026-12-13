@@ -7,9 +7,6 @@ type Agent struct{}
 // NewAgent returns the agent need before any fact is known.
 func NewAgent() *Agent { return &Agent{} }
 
-// Name names the need in a tab.
-func (a *Agent) Name() string { return "" }
-
 // Socket records whether the agent's socket accepts a connection.
 func (a *Agent) Socket(accepts bool) {}
 

@@ -14,9 +14,6 @@ type Network struct{}
 // NewNetwork returns the network need before any fact is known.
 func NewNetwork() *Network { return &Network{} }
 
-// Name names the need in a tab.
-func (n *Network) Name() string { return "" }
-
 // DefaultRoutes records the current default routes.
 func (n *Network) DefaultRoutes(routes []Route) {}
 

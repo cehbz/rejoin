@@ -16,7 +16,6 @@ const (
 
 // Unmet is one unmet need as a tab shows it.
 type Unmet struct {
-	Need  string
 	Cause string
 	Fix   string
 }
