@@ -130,14 +130,17 @@ func runTab() error {
 	var opCurrent string
 	var opOffset int64
 	if agent != nil {
-		lines, cur, offset, err := source.ReadOnePasswordLog(filepath.Join(home, opLogDir))
-		if err != nil {
+		// A current file not there yet is followed from its start once it
+		// appears; until then, as for any other failure, the log is missing.
+		opLog, err := source.StartOnePasswordLog(filepath.Join(home, opLogDir))
+		if err != nil || opLog.Pending {
 			agent.LogMissing()
-		} else {
-			for _, l := range lines {
+		}
+		if err == nil {
+			for _, l := range opLog.Lines {
 				agent.LogLine(l)
 			}
-			opCurrent, opOffset = cur, offset
+			opCurrent, opOffset = opLog.Current, opLog.Offset
 		}
 	}
 	lines, wgOffset, err := source.ReadFromLast(wgLog, wgInstance)
