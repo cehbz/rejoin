@@ -3,6 +3,7 @@ package source
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -41,9 +42,21 @@ func TestStartOnePasswordLogFollowsACurrentFileThatAppearsLater(t *testing.T) {
 	expect(t, lines, "[client:typescript] Client starting.")
 }
 
-func TestStartOnePasswordLogFailsWithoutItsDirectory(t *testing.T) {
-	_, err := StartOnePasswordLog(filepath.Join(t.TempDir(), "absent"))
-	if !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("err = %v, want one wrapping fs.ErrNotExist", err)
+// A missing directory is a missing log, with nothing to follow.
+func TestStartOnePasswordLogReportsAMissingDirectory(t *testing.T) {
+	got, err := StartOnePasswordLog(filepath.Join(t.TempDir(), "absent"))
+	if want := (OnePasswordLogStart{Missing: true}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v; want %+v, nil", got, err, want)
+	}
+}
+
+func TestStartOnePasswordLogFailsOnAnUnreadableCurrentFile(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, CurrentOnePasswordLog, "current\n")
+	if err := os.Chmod(filepath.Join(dir, CurrentOnePasswordLog), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StartOnePasswordLog(dir); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("err = %v, want one wrapping fs.ErrPermission", err)
 	}
 }

@@ -36,12 +36,15 @@ func (a *Agent) LogLine(line string) {
 	}
 }
 
-// LogMissing records that 1Password's log is missing or unreadable, which
-// counts as unlocked.
+// LogMissing records that 1Password's log is missing, which counts as
+// unlocked until it appears and is read.
 func (a *Agent) LogMissing() { a.locked = false }
 
 // State is the need's current state.
 func (a *Agent) State() NeedState {
+	if s, ok := a.failed(); ok {
+		return s
+	}
 	if !a.socket {
 		return NeedState{Cause: "1Password SSH agent not running", Fix: "open 1Password"}
 	}

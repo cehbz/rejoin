@@ -24,8 +24,17 @@ type sourceFailure struct {
 
 // SourceFailed records that one of the need's sources can't be read or
 // watched.
-func (f *sourceFailure) SourceFailed(err error) {}
+func (f *sourceFailure) SourceFailed(err error) { f.err = err }
 
 // ClearSourceFailure forgets the failure, before the need's sources are read
 // again.
-func (f *sourceFailure) ClearSourceFailure() {}
+func (f *sourceFailure) ClearSourceFailure() { f.err = nil }
+
+// failed is the need's state while a source has failed: unmet with the
+// failure, fixed by a keypress, which reads every source again.
+func (f *sourceFailure) failed() (NeedState, bool) {
+	if f.err == nil {
+		return NeedState{}, false
+	}
+	return NeedState{Cause: f.err.Error(), Fix: "press a key to read it again"}, true
+}

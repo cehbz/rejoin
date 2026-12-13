@@ -76,17 +76,11 @@ func runTab() error {
 			panic(p)
 		}
 	}()
-	auto := true // false once a source has failed: only keypresses connect
-	stopAuto := func(what string, err error) {
-		auto = false
-		term.Error(what+" (automatic connecting stopped; keys still connect)", err)
-	}
-	failed := func(what string) func(error) {
-		return func(err error) { post(func() { stopAuto(what, err) }) }
-	}
+	needsChanged := func() { conn.NeedsChanged() }
 
 	// Needs, in declared order.
 	var needs []rejoin.Need
+	var failable []interface{ ClearSourceFailure() }
 	var agent *rejoin.Agent
 	var network *rejoin.Network
 	var tunnel *rejoin.Tunnel
@@ -94,64 +88,146 @@ func runTab() error {
 		switch n {
 		case "agent":
 			agent = rejoin.NewAgent()
-			needs = append(needs, agent)
+			needs, failable = append(needs, agent), append(failable, agent)
 		case "network":
 			network = rejoin.NewNetwork()
-			needs = append(needs, network)
+			needs, failable = append(needs, network), append(failable, network)
 		case "wg0":
 			tunnel = rejoin.NewTunnel(cfg.TunnelAddress)
-			needs = append(needs, tunnel)
+			needs, failable = append(needs, tunnel), append(failable, tunnel)
 		}
 	}
-	sock := filepath.Join(home, agentSocket)
-	// refresh re-reads the socket, routes and interfaces; on the loop.
-	refresh := func() {
-		if agent != nil {
-			agent.Socket(source.SocketAccepts(sock))
-		}
+
+	// readNet re-reads routes and interfaces; on the loop.
+	readNet := func() {
 		if network != nil {
 			if rs, err := source.DefaultRoutes(); err != nil {
-				stopAuto("reading routes", err)
+				network.SourceFailed(fmt.Errorf("reading routes: %w", err))
 			} else {
 				network.DefaultRoutes(rs)
 			}
 		}
 		if tunnel != nil {
 			if name, up, err := source.InterfaceHolding(cfg.TunnelAddress); err != nil {
-				stopAuto("reading interfaces", err)
+				tunnel.SourceFailed(fmt.Errorf("reading interfaces: %w", err))
 			} else {
 				tunnel.Address(name, up)
 			}
 		}
 	}
 
-	// Startup: read current state once.
-	refresh()
-	var opCurrent string
-	var opOffset int64
+	// Sources, read and then watched as events; each watch's goroutine posts.
+	sock := filepath.Join(home, agentSocket)
+	var feeds []*source.Feed
+	feed := func(f source.Feed, fed ...source.FailableNeed) {
+		f.Post, f.Needs, f.Changed = post, fed, needsChanged
+		feeds = append(feeds, &f)
+	}
 	if agent != nil {
-		// A current file not there yet is followed from its start once it
-		// appears; until then, as for any other failure, the log is missing.
-		opLog, err := source.StartOnePasswordLog(filepath.Join(home, opLogDir))
-		if err != nil || opLog.Pending {
-			agent.LogMissing()
+		feed(source.Feed{
+			Watching: "watching the 1Password agent socket's directory",
+			Read: func() (func() error, error) {
+				return func() error {
+					return source.WatchDir(filepath.Dir(sock), func() {
+						post(func() { agent.Socket(source.SocketAccepts(sock)); needsChanged() })
+					})
+				}, nil
+			},
+		}, agent)
+		feed(source.Feed{
+			Reading:  "reading 1Password's log",
+			Watching: "following 1Password's log",
+			Read: func() (func() error, error) {
+				// A missing log counts as unlocked; a current file not there
+				// yet is followed from its start once it appears.
+				opLog, err := source.StartOnePasswordLog(filepath.Join(home, opLogDir))
+				if err != nil {
+					return nil, err
+				}
+				if opLog.Missing || opLog.Pending {
+					agent.LogMissing()
+				}
+				for _, l := range opLog.Lines {
+					agent.LogLine(l)
+				}
+				if opLog.Missing {
+					return nil, nil
+				}
+				return func() error {
+					return source.Follow(opLog.Current, opLog.Offset, func(l string) {
+						post(func() { agent.LogLine(l); needsChanged() })
+					})
+				}, nil
+			},
+		}, agent)
+	}
+	if network != nil || tunnel != nil {
+		var fed []source.FailableNeed
+		if network != nil {
+			fed = append(fed, network)
 		}
-		if err == nil {
-			for _, l := range opLog.Lines {
-				agent.LogLine(l)
+		if tunnel != nil {
+			fed = append(fed, tunnel)
+		}
+		feed(source.Feed{
+			Watching: "watching routes",
+			Read: func() (func() error, error) {
+				return func() error {
+					return source.WatchRoutes(func() { post(func() { readNet(); needsChanged() }) })
+				}, nil
+			},
+		}, fed...)
+	}
+	// The wireguard-go log also says when the host is heard from, so it is
+	// followed even when no need is the tunnel; its failure is then shown.
+	var wgFed []source.FailableNeed
+	if tunnel != nil {
+		wgFed = append(wgFed, tunnel)
+	}
+	feed(source.Feed{
+		Reading:  "reading the wireguard-go log",
+		Watching: "following the wireguard-go log",
+		Read: func() (func() error, error) {
+			lines, offset, err := source.ReadFromLast(wgLog, wgInstance)
+			if err != nil {
+				return nil, err
 			}
-			opCurrent, opOffset = opLog.Current, opLog.Offset
+			if tunnel != nil {
+				for _, l := range lines {
+					tunnel.LogLine(l)
+				}
+			}
+			return func() error {
+				return source.Follow(wgLog, offset, func(l string) {
+					post(func() {
+						if tunnel != nil {
+							tunnel.LogLine(l)
+							needsChanged()
+						}
+						conn.WGLine(l)
+					})
+				})
+			}, nil
+		},
+		Unshown: func(what string, err error) { term.Error(what+" (press a key to read it again)", err) },
+	}, wgFed...)
+
+	// refresh forgets every need's failure, then reads every source again and
+	// starts each watch that has stopped; at start and on a keypress, on the
+	// loop.
+	refresh := func() {
+		for _, n := range failable {
+			n.ClearSourceFailure()
+		}
+		if agent != nil {
+			agent.Socket(source.SocketAccepts(sock))
+		}
+		readNet()
+		for _, f := range feeds {
+			f.Start()
 		}
 	}
-	lines, wgOffset, err := source.ReadFromLast(wgLog, wgInstance)
-	wgOK := err == nil
-	if !wgOK {
-		stopAuto("reading the wireguard-go log", err)
-	} else if tunnel != nil {
-		for _, l := range lines {
-			tunnel.LogLine(l)
-		}
-	}
+	refresh()
 
 	state := filepath.Join(home, stateDir)
 	queue, err := turn.NewQueue(filepath.Join(state, "turn"), post, func() { conn.TurnGranted() })
@@ -193,47 +269,6 @@ func runTab() error {
 			os.Exit(0)
 		})
 	}()
-
-	// Sources, as events.
-	needsChanged := func() {
-		if auto {
-			conn.NeedsChanged()
-		}
-	}
-	if agent != nil {
-		go func() {
-			failed("watching the 1Password agent socket")(source.WatchDir(filepath.Dir(sock), func() {
-				post(func() { agent.Socket(source.SocketAccepts(sock)); needsChanged() })
-			}))
-		}()
-		if opCurrent != "" {
-			go func() {
-				failed("following 1Password's log")(source.Follow(opCurrent, opOffset, func(l string) {
-					post(func() { agent.LogLine(l); needsChanged() })
-				}))
-			}()
-		}
-	}
-	if network != nil || tunnel != nil {
-		go func() {
-			failed("watching routes")(source.WatchRoutes(func() { post(func() { refresh(); needsChanged() }) }))
-		}()
-	}
-	if wgOK {
-		go func() {
-			failed("following the wireguard-go log")(source.Follow(wgLog, wgOffset, func(l string) {
-				post(func() {
-					if tunnel != nil {
-						tunnel.LogLine(l)
-						needsChanged()
-					}
-					if auto {
-						conn.WGLine(l)
-					}
-				})
-			}))
-		}()
-	}
 
 	if err := term.Own(); err != nil {
 		return err

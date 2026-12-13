@@ -22,6 +22,9 @@ func (n *Network) DefaultRoutes(routes []Route) { n.routes = routes }
 
 // State is the need's current state.
 func (n *Network) State() NeedState {
+	if s, ok := n.failed(); ok {
+		return s
+	}
 	for _, r := range n.routes {
 		if !r.Tunnel {
 			return NeedState{Met: true}

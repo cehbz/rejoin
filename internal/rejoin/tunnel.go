@@ -41,6 +41,9 @@ func (t *Tunnel) LogLine(line string) {
 
 // State is the need's current state.
 func (t *Tunnel) State() NeedState {
+	if s, ok := t.failed(); ok {
+		return s
+	}
 	if t.iface == "" || !t.up {
 		return NeedState{Cause: "wg0 tunnel down", Fix: "sudo wg-quick up wg0"}
 	}

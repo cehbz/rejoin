@@ -13,7 +13,6 @@ type failable interface {
 }
 
 func TestANeedWhoseSourceFailedIsUnmetWithTheFailureUntilItIsCleared(t *testing.T) {
-	pending(t)
 	agent := NewAgent()
 	agent.Socket(true)
 	network := NewNetwork()
