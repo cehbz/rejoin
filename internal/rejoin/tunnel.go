@@ -12,6 +12,7 @@ const (
 // local address and the current wireguard-go instance's IPv4 receive loop is
 // running.
 type Tunnel struct {
+	sourceFailure
 	address string
 	iface   string
 	up      bool

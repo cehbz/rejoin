@@ -12,6 +12,7 @@ const (
 // a connection and 1Password is unlocked, as its own log says. 1Password
 // starts locked and logs no lock-state line until its state next changes.
 type Agent struct {
+	sourceFailure
 	socket bool
 	locked bool
 }

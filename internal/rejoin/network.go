@@ -10,6 +10,7 @@ type Route struct {
 // Network is the Mac's uplink: met when a default route exists on an
 // interface that isn't a tunnel.
 type Network struct {
+	sourceFailure
 	routes []Route
 }
 

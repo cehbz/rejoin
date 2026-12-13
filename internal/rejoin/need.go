@@ -15,3 +15,17 @@ type NeedState struct {
 type Need interface {
 	State() NeedState
 }
+
+// sourceFailure is the failure of one of a need's sources, which makes the
+// need unmet until it is cleared, whatever its facts say.
+type sourceFailure struct {
+	err error
+}
+
+// SourceFailed records that one of the need's sources can't be read or
+// watched.
+func (f *sourceFailure) SourceFailed(err error) {}
+
+// ClearSourceFailure forgets the failure, before the need's sources are read
+// again.
+func (f *sourceFailure) ClearSourceFailure() {}
