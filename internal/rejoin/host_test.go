@@ -13,7 +13,6 @@ func wgPeerLine(peer, event string) string {
 }
 
 func TestHostIsHeardFromWhenItsPeerStartsAHandshake(t *testing.T) {
-	pending(t)
 	h := Host{Name: "alpha", Peer: peerKey}
 	if !h.HeardFrom(wgPeerLine("Abcd…Wxyz", "Received handshake initiation")) {
 		t.Error("its own peer's handshake initiation: not heard from, want heard from")
@@ -21,7 +20,6 @@ func TestHostIsHeardFromWhenItsPeerStartsAHandshake(t *testing.T) {
 }
 
 func TestHostIsNotHeardFromOnLinesTheMacCausesOrOnOtherPeers(t *testing.T) {
-	pending(t)
 	h := Host{Name: "alpha", Peer: peerKey}
 	for _, line := range []string{
 		wgPeerLine("Abcd…Wxyz", "Sending handshake initiation"),

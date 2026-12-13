@@ -206,7 +206,6 @@ func TestConnectionKeypressWhileConnectingDoesNotTakeASecondTicket(t *testing.T)
 }
 
 func TestTurnPassesFirstComeFirstServedSkippingDeadHolders(t *testing.T) {
-	pending(t)
 	tickets := []Ticket{{Seq: 3, PID: 30}, {Seq: 1, PID: 10}, {Seq: 2, PID: 20}}
 	all := func(int) bool { return true }
 	if got, ok := TurnHolder(tickets, all); !ok || got != (Ticket{Seq: 1, PID: 10}) {
