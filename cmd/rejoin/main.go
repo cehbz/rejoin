@@ -235,8 +235,11 @@ func runTab() error {
 		return err
 	}
 	runner := &run.Runner{
-		Post:          post,
-		Before:        term.Release,
+		Post: post,
+		Before: func() error {
+			term.Show(conn.Name(), conn.View())
+			return term.Release()
+		},
 		Error:         term.Error,
 		LoginFinished: func() { conn.LoginFinished() },
 		Ended: func(status int) {

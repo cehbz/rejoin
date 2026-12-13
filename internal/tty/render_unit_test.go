@@ -38,7 +38,7 @@ func TestRender(t *testing.T) {
 		{"awaiting the turn", rejoin.View{State: rejoin.Connecting, AwaitingTurn: true},
 			title("host 0: another tab is logging in") +
 				"\r\nrejoin host 0: another tab is logging in\r\n"},
-		{"logging in", rejoin.View{State: rejoin.Connecting}, ""},
+		{"logging in", rejoin.View{State: rejoin.Connecting}, title("host 0: logging in")},
 		{"connected", rejoin.View{State: rejoin.Connected}, ""},
 		{"refused", rejoin.View{State: rejoin.Refused, Error: "host 0 is already open in another tab"},
 			title("host 0: open in another tab") +

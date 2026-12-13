@@ -153,10 +153,11 @@ func (t *Terminal) readUntilWoken(post func(func()), key func()) {
 	}
 }
 
-// Show prints the view's text when it differs from what was last printed.
+// Show prints the view's text when it differs from what was last printed,
+// and only while rejoin owns the terminal: nothing is written while msh does.
 func (t *Terminal) Show(name string, v rejoin.View) {
 	s := Render(name, v)
-	if s == "" || s == t.last {
+	if !t.keysOn || s == "" || s == t.last {
 		return
 	}
 	t.last = s
@@ -178,7 +179,8 @@ func write(s string) {
 }
 
 // Render is a view's text, lines ending \r\n, after the escape that sets the
-// tab's title to the connection's status; "" when msh owns the terminal.
+// tab's title to the connection's status; only the title while the connection
+// holds the login turn, and "" once it is connected.
 func Render(name string, v rejoin.View) string {
 	var b strings.Builder
 	switch v.State {
@@ -205,6 +207,9 @@ func Render(name string, v rejoin.View) string {
 		if v.AwaitingTurn {
 			setTitle(&b, name, "another tab is logging in")
 			fmt.Fprintf(&b, "\r\nrejoin %s: another tab is logging in\r\n", name)
+		} else {
+			// The connection holds the turn: msh is about to run or running.
+			setTitle(&b, name, "logging in")
 		}
 	}
 	return b.String()
