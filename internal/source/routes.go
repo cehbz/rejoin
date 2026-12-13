@@ -2,6 +2,7 @@ package source
 
 import (
 	"net"
+	"syscall"
 
 	"github.com/cehbz/rejoin/internal/rejoin"
 	"golang.org/x/net/route"
@@ -82,7 +83,7 @@ func InterfaceHolding(addr string) (string, bool, error) {
 // WatchRoutes calls change on every routing or interface message. It blocks
 // and returns only on an error.
 func WatchRoutes(change func()) error {
-	fd, err := unix.Socket(unix.AF_ROUTE, unix.SOCK_RAW, unix.AF_UNSPEC)
+	fd, err := routeSocket()
 	if err != nil {
 		return err
 	}
@@ -97,4 +98,18 @@ func WatchRoutes(change func()) error {
 		}
 		change()
 	}
+}
+
+// routeSocket opens a routing socket, close-on-exec so msh's processes don't
+// inherit it. ForkLock keeps a concurrent fork from inheriting it before the
+// flag is set, as package syscall does.
+func routeSocket() (int, error) {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	fd, err := unix.Socket(unix.AF_ROUTE, unix.SOCK_RAW, unix.AF_UNSPEC)
+	if err != nil {
+		return 0, err
+	}
+	unix.CloseOnExec(fd)
+	return fd, nil
 }

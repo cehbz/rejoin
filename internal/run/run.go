@@ -4,6 +4,7 @@ package run
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
@@ -17,8 +18,8 @@ import (
 // event loop; the runner's goroutines reach the hooks through Post.
 type Runner struct {
 	Post          func(func())
-	Before        func() error // before msh starts: stop reading keys, cooked mode
-	Error         func(what string, err error)
+	Before        func() error                 // before msh starts: stop reading keys, cooked mode
+	Error         func(what string, err error) // msh didn't start
 	LoginFinished func()
 	Ended         func(status int)
 	// LoginWatcher follows msh's process tree, as WatchLogin does, which it
@@ -27,7 +28,9 @@ type Runner struct {
 }
 
 // Run starts msh; LoginFinished and Ended follow through Post. When msh
-// can't start, Error shows why and Ended follows with 127.
+// can't start, Error shows why and Ended follows with 127. A failed login
+// watch panics through Post, since the login turn would otherwise be held
+// for the whole mosh session.
 func (r *Runner) Run(host, session string) {
 	if err := r.Before(); err != nil {
 		r.notStarted("handing the terminal to msh", err)
@@ -54,7 +57,7 @@ func (r *Runner) Run(host, session string) {
 		found, err := watch(pid)
 		switch {
 		case err != nil:
-			r.Post(func() { r.Error("watching msh's login", err) })
+			r.Post(func() { panic(fmt.Sprintf("watching msh's login (pid %d): %v", pid, err)) })
 		case found:
 			r.Post(r.LoginFinished)
 		}

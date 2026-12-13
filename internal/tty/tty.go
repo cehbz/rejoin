@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"syscall"
 
 	"github.com/cehbz/rejoin/internal/rejoin"
 	"golang.org/x/sys/unix"
@@ -35,13 +36,28 @@ func Open(post func(func()), key func()) (*Terminal, error) {
 	if err != nil {
 		return nil, err
 	}
-	var p [2]int
-	if err := unix.Pipe(p[:]); err != nil {
+	wakeR, wakeW, err := wakePipe()
+	if err != nil {
 		return nil, err
 	}
-	t := &Terminal{fd: fd, cooked: st, enable: make(chan struct{}), wakeR: p[0], wakeW: p[1], stopped: make(chan struct{})}
+	t := &Terminal{fd: fd, cooked: st, enable: make(chan struct{}), wakeR: wakeR, wakeW: wakeW, stopped: make(chan struct{})}
 	go t.readKeys(post, key)
 	return t, nil
+}
+
+// wakePipe is the pipe Release wakes the key reader through, close-on-exec
+// so msh's processes don't inherit it. ForkLock keeps a concurrent fork from
+// inheriting it before the flag is set, as package syscall does.
+func wakePipe() (r, w int, err error) {
+	var p [2]int
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	if err := unix.Pipe(p[:]); err != nil {
+		return 0, 0, err
+	}
+	unix.CloseOnExec(p[0])
+	unix.CloseOnExec(p[1])
+	return p[0], p[1], nil
 }
 
 // Own puts the terminal in raw mode and reads keys: rejoin owns it.

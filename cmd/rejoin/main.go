@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	"github.com/cehbz/rejoin/internal/config"
@@ -23,6 +22,7 @@ const (
 	wgLog       = "/var/log/wg0-boot.log"
 	wgInstance  = "Starting wireguard-go version"
 	configFile  = ".config/rejoin/config.toml"
+	stateDir    = "Library/Application Support/rejoin" // the login queue and the claims, shared by every tab
 )
 
 func main() {
@@ -150,8 +150,8 @@ func runTab() error {
 		}
 	}
 
-	runtime := filepath.Join(os.TempDir(), "rejoin")
-	queue, err := turn.NewQueue(filepath.Join(runtime, "turn"), post, func() { conn.TurnGranted() })
+	state := filepath.Join(home, stateDir)
+	queue, err := turn.NewQueue(filepath.Join(state, "turn"), post, func() { conn.TurnGranted() })
 	if err != nil {
 		return err
 	}
@@ -169,7 +169,8 @@ func runTab() error {
 	}
 	conn = rejoin.NewConnection(rejoin.Host{Name: hostName, Peer: entry.Peer}, session, needs,
 		rejoin.Ports{Turn: queue, Runner: runner, Sources: sourcesFunc(refresh)})
-	claimed, err := turn.Claim(filepath.Join(runtime, "claims"), strings.ReplaceAll(conn.Name(), " ", "-"))
+	// The name's space separates host from session; neither can contain one.
+	claimed, err := turn.Claim(filepath.Join(state, "claims"), conn.Name())
 	if err != nil {
 		return err
 	}

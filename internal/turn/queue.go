@@ -133,9 +133,19 @@ func parseTicket(name string) (rejoin.Ticket, error) {
 	return rejoin.Ticket{Seq: s, PID: p}, nil
 }
 
+// sZomb is p_stat for a process that has exited and not been reaped
+// (SZOMB, <sys/proc.h>).
+const sZomb = 5
+
+// alive reports whether pid is running: an exited process its parent hasn't
+// reaped yet is a zombie, which NOTE_EXIT can no longer be registered on, so
+// it counts as dead.
 func alive(pid int) bool {
-	err := unix.Kill(pid, 0)
-	return err == nil || err == unix.EPERM
+	procs, err := unix.SysctlKinfoProcSlice("kern.proc.pid", pid)
+	if err != nil {
+		panic(fmt.Sprintf("reading process %d: %v", pid, err))
+	}
+	return len(procs) == 1 && procs[0].Proc.P_stat != sZomb
 }
 
 // watchExit returns nil when pid exits (at once if it already has) and an

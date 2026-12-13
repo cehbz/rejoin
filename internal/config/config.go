@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"regexp"
 
 	"github.com/BurntSushi/toml"
@@ -35,6 +36,13 @@ func Load(path string) (Config, error) {
 	if und := md.Undecoded(); len(und) > 0 {
 		return c, fmt.Errorf("%s: unknown keys %v", path, und)
 	}
+	// The tunnel need compares it as text with the interface's address,
+	// which is always in this form.
+	if a := c.TunnelAddress; a != "" {
+		if ip := net.ParseIP(a); ip == nil || ip.To4() == nil || ip.String() != a {
+			return c, fmt.Errorf("%s: tunnel_address %q: use an IPv4 address such as 10.0.0.1, with no prefix length", path, a)
+		}
+	}
 	for h, e := range c.Hosts {
 		if !name.MatchString(h) {
 			return c, fmt.Errorf("%s: host name %q: use letters, digits, '.', '_' and '-'", path, h)
@@ -42,10 +50,15 @@ func Load(path string) (Config, error) {
 		if len(e.Peer) != 44 {
 			return c, fmt.Errorf("%s: host %s: peer must be a 44-character base64 WireGuard public key", path, h)
 		}
+		listed := map[string]bool{}
 		for _, n := range e.Needs {
 			if !Needs[n] {
 				return c, fmt.Errorf("%s: host %s: unknown need %q (agent, network, wg0)", path, h, n)
 			}
+			if listed[n] {
+				return c, fmt.Errorf("%s: host %s: need %q listed twice", path, h, n)
+			}
+			listed[n] = true
 			if n == "wg0" && c.TunnelAddress == "" {
 				return c, fmt.Errorf("%s: host %s needs wg0 but tunnel_address is not set", path, h)
 			}
