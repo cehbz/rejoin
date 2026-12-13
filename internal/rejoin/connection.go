@@ -147,9 +147,7 @@ func (c *Connection) TurnGranted() {
 	if c.state != Connecting || !c.awaiting {
 		panic("rejoin: " + c.Name() + ": login turn granted while not awaiting it")
 	}
-	c.awaiting = false
-	c.running, c.inLogin = true, true
-	c.p.Runner.Run(c.host.Name, c.session)
+	c.login()
 }
 
 // LoginFinished reports that msh's ssh login has finished. It panics unless
@@ -204,7 +202,16 @@ func (c *Connection) connect(byHeard bool) {
 	c.state = Connecting
 	c.awaiting = true
 	c.byHeard = byHeard
-	c.p.Turn.Request()
+	if c.p.Turn.Request() {
+		c.login()
+	}
+}
+
+// login runs msh once the connection holds the login turn.
+func (c *Connection) login() {
+	c.awaiting = false
+	c.running, c.inLogin = true, true
+	c.p.Runner.Run(c.host.Name, c.session)
 }
 
 func (c *Connection) met() bool {

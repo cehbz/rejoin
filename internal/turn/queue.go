@@ -30,8 +30,9 @@ type Queue struct {
 	watching map[int]bool
 }
 
-// NewQueue watches dir and calls granted, through post, when this process's
-// ticket holds the turn.
+// NewQueue watches dir and calls granted, from a check it posts, when this
+// process's ticket comes to hold the turn after Request found it held
+// elsewhere.
 func NewQueue(dir string, post func(func()), granted func()) (*Queue, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -55,8 +56,8 @@ func (q *Queue) Request() bool {
 		panic(fmt.Sprintf("taking a login ticket: %v", err))
 	}
 	f.Close()
-	q.check()
-	return false
+	q.notified = q.holds()
+	return q.notified
 }
 
 // Release gives the ticket back, held or still waiting.
@@ -76,10 +77,20 @@ func removeTicket(path string) {
 	}
 }
 
+// check grants the turn when this ticket has come to hold it. It runs only
+// through post: on a change in the queue's directory, or when the holder's
+// process exits.
 func (q *Queue) check() {
-	if q.name == "" || q.notified {
+	if q.name == "" || q.notified || !q.holds() {
 		return
 	}
+	q.notified = true
+	q.granted()
+}
+
+// holds reads the queue, removing dead tickets, and reports whether this
+// ticket holds the turn; when another does, it watches that ticket's process.
+func (q *Queue) holds() bool {
 	entries, err := os.ReadDir(q.dir)
 	if err != nil {
 		panic(fmt.Sprintf("reading the login queue: %v", err))
@@ -98,13 +109,7 @@ func (q *Queue) check() {
 	}
 	holder, ok := rejoin.TurnHolder(tickets, alive)
 	if ok && holder == q.ticket {
-		q.notified = true
-		go q.post(func() {
-			if q.name != "" && q.ticket == holder {
-				q.granted()
-			}
-		})
-		return
+		return true
 	}
 	if ok && !q.watching[holder.PID] {
 		q.watching[holder.PID] = true
@@ -116,6 +121,7 @@ func (q *Queue) check() {
 			q.post(func() { delete(q.watching, pid); q.check() })
 		}(holder.PID)
 	}
+	return false
 }
 
 func parseTicket(name string) (rejoin.Ticket, error) {

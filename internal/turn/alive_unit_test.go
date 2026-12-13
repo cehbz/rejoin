@@ -50,13 +50,12 @@ func TestAnExitedUnreapedProcessIsNotAlive(t *testing.T) {
 }
 
 func TestAnExitedUnreapedProcessTicketIsSkippedAndRemoved(t *testing.T) {
-	q, l, dir, granted := newTestQueue(t)
+	q, l, dir, _ := newTestQueue(t)
 	held := filepath.Join(dir, fmt.Sprintf("%020d-%d", 1, zombie(t)))
 	if err := os.WriteFile(held, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l.do(func() { q.Request() })
-	expectGranted(t, granted)
+	request(t, q, l, true)
 	if _, err := os.Stat(held); !os.IsNotExist(err) {
 		t.Errorf("exited holder's ticket stat error %v, want not exist", err)
 	}

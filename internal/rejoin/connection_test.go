@@ -351,7 +351,6 @@ func TestConnectedConnectionIgnoresNeedsAndItsHostBeingHeardFrom(t *testing.T) {
 }
 
 func TestConnectionWhoseTurnIsFreeLogsInWithoutShowingAnotherTabLoggingIn(t *testing.T) {
-	pending(t)
 	r := newRig("", metNeed("agent"))
 	r.turn.free = true
 	r.c.Start(true)

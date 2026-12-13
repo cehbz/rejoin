@@ -55,10 +55,34 @@ func expectGranted(t *testing.T, granted chan struct{}) {
 	}
 }
 
-func TestALoneRequestIsGrantedAtOnce(t *testing.T) {
-	q, l, _, granted := newTestQueue(t)
-	l.do(func() { q.Request() })
-	expectGranted(t, granted)
+// request takes a ticket on the loop and checks whether it holds the turn
+// at once.
+func request(t *testing.T, q *Queue, l *loop, want bool) {
+	t.Helper()
+	var held bool
+	l.do(func() { held = q.Request() })
+	if held != want {
+		t.Fatalf("Request() = %v, want %v", held, want)
+	}
+}
+
+func TestALoneRequestHoldsTheTurnAtOnceWithoutAGrant(t *testing.T) {
+	m := newManual()
+	grants := 0
+	q, err := NewQueue(t.TempDir(), m.post, func() { grants++ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !q.Request() {
+		t.Fatal("lone Request() = false, want true")
+	}
+	// A queue change, such as this ticket's own creation, checks again; that
+	// check runs here whether or not the watch saw the creation.
+	q.check()
+	m.drain(500 * time.Millisecond)
+	if grants != 0 {
+		t.Errorf("granted called %d times after a Request that held the turn, want 0", grants)
+	}
 }
 
 func TestARequestWaitsForALiveTicketWithALowerSeq(t *testing.T) {
@@ -67,7 +91,7 @@ func TestARequestWaitsForALiveTicketWithALowerSeq(t *testing.T) {
 	if err := os.WriteFile(other, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l.do(func() { q.Request() })
+	request(t, q, l, false)
 	select {
 	case <-granted:
 		t.Fatal("granted while an older live ticket exists, want waiting")
@@ -80,7 +104,7 @@ func TestARequestWaitsForALiveTicketWithALowerSeq(t *testing.T) {
 }
 
 func TestADeadProcessTicketIsSkippedAndRemoved(t *testing.T) {
-	q, l, dir, granted := newTestQueue(t)
+	q, l, dir, _ := newTestQueue(t)
 	cmd := exec.Command("true")
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
@@ -89,17 +113,15 @@ func TestADeadProcessTicketIsSkippedAndRemoved(t *testing.T) {
 	if err := os.WriteFile(dead, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l.do(func() { q.Request() })
-	expectGranted(t, granted)
+	request(t, q, l, true)
 	if _, err := os.Stat(dead); !os.IsNotExist(err) {
 		t.Errorf("dead ticket stat error %v, want not exist", err)
 	}
 }
 
 func TestReleaseRemovesTheTicket(t *testing.T) {
-	q, l, dir, granted := newTestQueue(t)
-	l.do(func() { q.Request() })
-	expectGranted(t, granted)
+	q, l, dir, _ := newTestQueue(t)
+	request(t, q, l, true)
 	l.do(q.Release)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -161,44 +183,6 @@ func (m *manual) drain(quiet time.Duration) {
 	}
 }
 
-func TestGrantIsDeliveredThroughPostAfterRequestReturns(t *testing.T) {
-	m := newManual()
-	grants := 0
-	q, err := NewQueue(t.TempDir(), m.post, func() { grants++ })
-	if err != nil {
-		t.Fatal(err)
-	}
-	q.Request()
-	if grants != 0 {
-		t.Fatalf("granted called %d times inside Request, want 0", grants)
-	}
-	m.drain(500 * time.Millisecond)
-	if grants != 1 {
-		t.Errorf("granted called %d times through post, want 1", grants)
-	}
-}
-
-func TestAGrantPendingAtReleaseDoesNotFireForTheNextTicket(t *testing.T) {
-	m := newManual()
-	dir := t.TempDir()
-	grants := 0
-	q, err := NewQueue(dir, m.post, func() { grants++ })
-	if err != nil {
-		t.Fatal(err)
-	}
-	q.Request()
-	q.Release()
-	older := filepath.Join(dir, fmt.Sprintf("%020d-%d", 1, os.Getppid()))
-	if err := os.WriteFile(older, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	q.Request()
-	m.drain(500 * time.Millisecond)
-	if grants != 0 {
-		t.Errorf("granted called %d times, want 0 (older live ticket holds the turn)", grants)
-	}
-}
-
 func TestTheTurnPassesWhenTheHoldingProcessDies(t *testing.T) {
 	q, l, dir, granted := newTestQueue(t)
 	child := exec.Command("sleep", "30")
@@ -210,7 +194,7 @@ func TestTheTurnPassesWhenTheHoldingProcessDies(t *testing.T) {
 	if err := os.WriteFile(held, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l.do(func() { q.Request() })
+	request(t, q, l, false)
 	select {
 	case <-granted:
 		t.Fatal("granted while a live process holds the turn, want waiting")
